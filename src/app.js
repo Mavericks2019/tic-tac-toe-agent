@@ -65,8 +65,14 @@ async function humanMove(index) {
     board = applyMove(board, aiMove, "O");
     addLog(`AI 选择了 ${formatMove(aiMove)}`);
   } catch (error) {
-    addLog(`AI 请求失败 ${error.message}`);
-    statusElement.textContent = "DeepSeek 代理不可用，请切换到 Local Minimax";
+    addLog(`DeepSeek 代理不可用，改用本地 Minimax：${error.message}`);
+    try {
+      const fallbackMove = chooseBestMove(board);
+      board = applyMove(board, fallbackMove, "O");
+      addLog(`本地 Minimax 选择了 ${formatMove(fallbackMove)}`);
+    } catch (fallbackError) {
+      addLog(`本地 Minimax 也失败了：${fallbackError.message}`);
+    }
   } finally {
     busy = false;
     render();

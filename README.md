@@ -47,3 +47,9 @@ GitHub Pages 只能托管静态文件。为了不泄露 key，前端代码没有
 - DeepSeek Agent 模式需要一个单独的后端代理
 - 部署代理时，把 `DEEPSEEK_API_KEY` 配置在代理平台的 Secret 中
 - 再在页面运行前设置 `window.TICTACTOE_AGENT_ENDPOINT` 指向代理的 `/api/chat`
+
+## 公网地址
+
+https://mavericks2019.github.io/tic-tac-toe-agent/
+
+公网页面默认选择 DeepSeek Agent。由于 GitHub Pages 没有后端，DeepSeek 代理不可用时会自动使用本地 Minimax 继续游戏。
