@@ -31,10 +31,11 @@
 
         <details>
           <summary>Agent 在做什么</summary>
-          <p>DeepSeek 模式会发送 system、user 和 choose_move 工具定义。模型返回 assistant 工具调用，程序验证坐标后生成 tool 结果，再把历史消息用于下一轮。</p>
+          <p>DeepSeek 模式会先调用 get_best_move 工具。浏览器执行本地 Minimax，再把推荐位置作为 tool 结果返回给模型。模型随后调用 choose_move，程序验证坐标后让 AI 落子。</p>
         </details>
       </section>
     </main>
     <script type="module" src="./src/app.js"></script>
   </body>
 </html>
+

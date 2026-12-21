@@ -6,9 +6,24 @@
 
 - `src/game.js` 只负责井字棋规则
 - `src/local-ai.js` 提供无需 API 的 Minimax AI
-- `src/agent.js` 负责消息历史、工具定义和结构化动作解析
+- `src/agent.js` 负责消息历史、工具定义和 Agent 循环
 - `server.mjs` 只负责保护 DeepSeek key，并代理 Chat Completions 请求
 - `src/app.js` 负责页面交互
+
+## Agent 工具循环
+
+DeepSeek 先调用 `get_best_move`。浏览器执行这个工具里的本地 Minimax 算法，然后返回工具结果。
+
+```text
+system 系统规则
+user 当前棋盘
+assistant 调用 get_best_move
+tool 本地 Minimax 推荐位置
+assistant 调用 choose_move
+tool 检查坐标是否合法
+```
+
+DeepSeek 负责根据工具结果做最终选择，`game.js` 负责规则验证。
 
 ## 本地运行
 
@@ -32,16 +47,3 @@ GitHub Pages 只能托管静态文件。为了不泄露 key，前端代码没有
 - DeepSeek Agent 模式需要一个单独的后端代理
 - 部署代理时，把 `DEEPSEEK_API_KEY` 配置在代理平台的 Secret 中
 - 再在页面运行前设置 `window.TICTACTOE_AGENT_ENDPOINT` 指向代理的 `/api/chat`
-
-## 上面的 Agent 流程
-
-每次 DeepSeek 请求都包含：
-
-```text
-system 系统规则
-user 当前棋盘和任务
-assistant 模型返回的 choose_move 工具调用
-tool 棋盘程序验证后的结果
-```
-
-模型只能返回结构化的 `choose_move` 工具调用。浏览器使用 `game.js` 验证坐标是否合法，然后把验证结果作为 `tool` 消息加入历史。

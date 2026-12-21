@@ -8,7 +8,7 @@ import {
   isLegalMove,
   moveFromIndex,
 } from "../src/game.js";
-import { CHOOSE_MOVE_TOOL, createSystemMessage } from "../src/agent.js";
+import { CHOOSE_MOVE_TOOL, GET_BEST_MOVE_TOOL, createSystemMessage } from "../src/agent.js";
 
 test("an empty board has nine legal moves", () => {
   const board = createBoard();
@@ -35,8 +35,9 @@ test("move indexes map to zero-based rows and columns", () => {
   assert.deepEqual(moveFromIndex(5), { row: 1, col: 2 });
 });
 
-test("agent exposes one structured choose_move tool", () => {
+test("agent exposes the local algorithm and final move tools", () => {
+  assert.equal(GET_BEST_MOVE_TOOL.function.name, "get_best_move");
   assert.equal(CHOOSE_MOVE_TOOL.function.name, "choose_move");
   assert.deepEqual(CHOOSE_MOVE_TOOL.function.parameters.required, ["row", "col"]);
-  assert.match(createSystemMessage("O").content, /choose_move/);
+  assert.match(createSystemMessage("O").content, /get_best_move/);
 });

@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const ALLOWED_TOOL_NAMES = new Set(["get_best_move", "choose_move"]);
 
 function loadDotEnv() {
   const envPath = path.join(ROOT, ".env");
@@ -81,6 +82,14 @@ function sanitizeMessages(messages) {
   });
 }
 
+function sanitizeToolChoice(toolChoice) {
+  const fallback = { type: "function", function: { name: "choose_move" } };
+  if (!toolChoice || toolChoice.type !== "function") return fallback;
+  const name = toolChoice.function?.name;
+  if (!ALLOWED_TOOL_NAMES.has(name)) throw new Error(`Unsupported tool choice: ${name}`);
+  return { type: "function", function: { name } };
+}
+
 async function callDeepSeek(body) {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey || apiKey === "replace-with-your-key") {
@@ -91,7 +100,7 @@ async function callDeepSeek(body) {
     model: process.env.DEEPSEEK_MODEL || "deepseek-chat",
     messages: sanitizeMessages(body.messages),
     tools: Array.isArray(body.tools) ? body.tools : [],
-    tool_choice: { type: "function", function: { name: "choose_move" } },
+    tool_choice: sanitizeToolChoice(body.tool_choice),
     temperature: 0.2,
     thinking: { type: "disabled" },
   };
