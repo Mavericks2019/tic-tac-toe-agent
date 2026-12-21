@@ -1,29 +1,37 @@
 # Tic-Tac-Toe Agent
 
-这是一个用原生 JavaScript 编写的井字棋 AI 教学项目。
+这是一个只调用 DeepSeek 的井字棋 Agent 教学项目。
 
-## 目标
+## 项目分工
 
-- `src/game.js` 只负责井字棋规则
-- `src/local-ai.js` 提供无需 API 的 Minimax AI
-- `src/agent.js` 负责消息历史、工具定义和 Agent 循环
-- `server.mjs` 只负责保护 DeepSeek key，并代理 Chat Completions 请求
+- `src/game.js` 只负责井字棋规则和合法性验证
+- `src/agent.js` 负责消息历史、`choose_move` 工具和 Agent 循环
+- `server.mjs` 读取 DeepSeek key，并代理 Chat Completions 请求
 - `src/app.js` 负责页面交互
 
-## Agent 工具循环
+项目不包含本地 Minimax 或其他本地 AI 算法。模型的每次落子都来自 DeepSeek。
 
-DeepSeek 先调用 `get_best_move`。浏览器执行这个工具里的本地 Minimax 算法，然后返回工具结果。
+## Agent 流程
 
 ```text
-system 系统规则
-user 当前棋盘
-assistant 调用 get_best_move
-tool 本地 Minimax 推荐位置
-assistant 调用 choose_move
-tool 检查坐标是否合法
+用户点击棋盘
+  ↓
+app.js 生成当前棋盘
+  ↓
+agent.js 加入 system 和 user 消息
+  ↓
+server.mjs 把 messages + choose_move 工具发送给 DeepSeek
+  ↓
+DeepSeek 返回 assistant tool_call
+  ↓
+agent.js 解析 row 和 col
+  ↓
+game.js 只验证位置是否合法
+  ↓
+加入 tool 验证结果
+  ↓
+返回 DeepSeek 的落子
 ```
-
-DeepSeek 负责根据工具结果做最终选择，`game.js` 负责规则验证。
 
 ## 本地运行
 
@@ -37,19 +45,8 @@ npm start
 
 然后打开 <http://localhost:3000>。
 
-页面默认可以使用 Local Minimax 模式。切换到 DeepSeek Agent 模式后，浏览器请求本地 `/api/chat`，服务器再使用 `.env` 中的 key 请求 DeepSeek。
-
 ## GitHub Pages
 
-GitHub Pages 只能托管静态文件。为了不泄露 key，前端代码没有放置 DeepSeek key。
+GitHub Pages 只能托管静态文件，不能运行 `server.mjs`。因此公网页面需要一个单独的 DeepSeek 后端代理，否则页面可以打开，但点击棋盘时会提示代理不可用。
 
-- Local Minimax 模式可以直接部署到 GitHub Pages
-- DeepSeek Agent 模式需要一个单独的后端代理
-- 部署代理时，把 `DEEPSEEK_API_KEY` 配置在代理平台的 Secret 中
-- 再在页面运行前设置 `window.TICTACTOE_AGENT_ENDPOINT` 指向代理的 `/api/chat`
-
-## 公网地址
-
-https://mavericks2019.github.io/tic-tac-toe-agent/
-
-公网页面默认选择 DeepSeek Agent。由于 GitHub Pages 没有后端，DeepSeek 代理不可用时会自动使用本地 Minimax 继续游戏。
+不要把 `DEEPSEEK_API_KEY` 放进前端 JavaScript。

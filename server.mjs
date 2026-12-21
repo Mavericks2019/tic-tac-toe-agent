@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const ALLOWED_TOOL_NAMES = new Set(["get_best_move", "choose_move"]);
+const ALLOWED_TOOL_NAMES = new Set(["choose_move"]);
 
 function loadDotEnv() {
   const envPath = path.join(ROOT, ".env");
@@ -83,9 +83,7 @@ function sanitizeMessages(messages) {
 }
 
 function sanitizeToolChoice(toolChoice) {
-  const fallback = { type: "function", function: { name: "choose_move" } };
-  if (!toolChoice || toolChoice.type !== "function") return fallback;
-  const name = toolChoice.function?.name;
+  const name = toolChoice?.type === "function" ? toolChoice.function?.name : "choose_move";
   if (!ALLOWED_TOOL_NAMES.has(name)) throw new Error(`Unsupported tool choice: ${name}`);
   return { type: "function", function: { name } };
 }

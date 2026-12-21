@@ -1,10 +1,8 @@
 import { applyMove, createBoard, getGameStatus, getAvailableMoves, moveFromIndex } from "./game.js";
-import { chooseBestMove } from "./local-ai.js";
 import { createDeepSeekAgent } from "./agent.js";
 
 const boardElement = document.querySelector("#board");
 const statusElement = document.querySelector("#status");
-const modeElement = document.querySelector("#mode");
 const resetButton = document.querySelector("#reset");
 const messageLogElement = document.querySelector("#message-log");
 
@@ -36,7 +34,7 @@ function render() {
   if (game.finished) {
     statusElement.textContent = game.winner ? `${game.winner} 获胜` : "平局";
   } else if (busy) {
-    statusElement.textContent = modeElement.value === "deepseek" ? "DeepSeek 正在思考…" : "本地 AI 正在思考…";
+    statusElement.textContent = "DeepSeek 正在思考…";
   } else {
     statusElement.textContent = "轮到你下棋，你是 X";
   }
@@ -59,20 +57,11 @@ async function humanMove(index) {
   busy = true;
   render();
   try {
-    const aiMove = modeElement.value === "deepseek"
-      ? await agent.chooseMove(board)
-      : chooseBestMove(board);
+    const aiMove = await agent.chooseMove(board);
     board = applyMove(board, aiMove, "O");
-    addLog(`AI 选择了 ${formatMove(aiMove)}`);
+    addLog(`DeepSeek 选择了 ${formatMove(aiMove)}`);
   } catch (error) {
-    addLog(`DeepSeek 代理不可用，改用本地 Minimax：${error.message}`);
-    try {
-      const fallbackMove = chooseBestMove(board);
-      board = applyMove(board, fallbackMove, "O");
-      addLog(`本地 Minimax 选择了 ${formatMove(fallbackMove)}`);
-    } catch (fallbackError) {
-      addLog(`本地 Minimax 也失败了：${fallbackError.message}`);
-    }
+    addLog(`DeepSeek 代理不可用：${error.message}`);
   } finally {
     busy = false;
     render();
@@ -101,10 +90,6 @@ function reset() {
   render();
 }
 
-modeElement.addEventListener("change", () => {
-  agent.reset();
-  render();
-});
 resetButton.addEventListener("click", reset);
 addLog("新游戏开始");
 render();

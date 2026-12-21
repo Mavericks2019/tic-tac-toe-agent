@@ -10,18 +10,7 @@
     <main class="page">
       <section class="card">
         <h1>井字棋 AI Agent</h1>
-        <p class="intro">X 由你控制，O 由 AI 控制。先用本地模式学习，再切换 DeepSeek Agent。</p>
-
-        <div class="controls">
-          <label>
-            AI 模式
-            <select id="mode">
-              <option value="deepseek" selected>DeepSeek Agent</option>
-              <option value="local">Local Minimax</option>
-            </select>
-          </label>
-          <button id="reset" type="button">重新开始</button>
-        </div>
+        <p class="intro">X 由你控制，O 由 DeepSeek 控制。每次落子都来自 DeepSeek 的结构化工具调用。</p>
 
         <p id="status" class="status" aria-live="polite"></p>
         <div id="board" class="board" aria-label="井字棋棋盘"></div>
@@ -31,7 +20,7 @@
 
         <details>
           <summary>Agent 在做什么</summary>
-          <p>DeepSeek 模式会先调用 get_best_move 工具。浏览器执行本地 Minimax，再把推荐位置作为 tool 结果返回给模型。模型随后调用 choose_move，程序验证坐标后让 AI 落子。</p>
+          <p>页面把当前棋盘和 choose_move 工具定义发送给 DeepSeek。DeepSeek 返回结构化坐标，程序只负责验证位置是否合法。</p>
         </details>
       </section>
     </main>
