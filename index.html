@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>井字棋 AI Agent</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="page">
+      <section class="card">
+        <h1>井字棋 AI Agent</h1>
+        <p class="intro">X 由你控制，O 由 AI 控制。先用本地模式学习，再切换 DeepSeek Agent。</p>
+
+        <div class="controls">
+          <label>
+            AI 模式
+            <select id="mode">
+              <option value="local">Local Minimax</option>
+              <option value="deepseek">DeepSeek Agent</option>
+            </select>
+          </label>
+          <button id="reset" type="button">重新开始</button>
+        </div>
+
+        <p id="status" class="status" aria-live="polite"></p>
+        <div id="board" class="board" aria-label="井字棋棋盘"></div>
+
+        <h2>消息日志</h2>
+        <ol id="message-log" class="message-log"></ol>
+
+        <details>
+          <summary>Agent 在做什么</summary>
+          <p>DeepSeek 模式会发送 system、user 和 choose_move 工具定义。模型返回 assistant 工具调用，程序验证坐标后生成 tool 结果，再把历史消息用于下一轮。</p>
+        </details>
+      </section>
+    </main>
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>
