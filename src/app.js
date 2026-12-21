@@ -9,7 +9,7 @@ const messageLogElement = document.querySelector("#message-log");
 let board = createBoard();
 let busy = false;
 let agent = createDeepSeekAgent({
-  endpoint: globalThis.TICTACTOE_AGENT_ENDPOINT || "/api/chat",
+  endpoint: globalThis.GOMOKU_AGENT_ENDPOINT || "/api/agent/move",
 });
 
 function addLog(text) {
@@ -19,32 +19,26 @@ function addLog(text) {
 }
 
 function render() {
+  const game = getGameStatus(board);
+  const winningCells = new Set(game.line);
   boardElement.replaceChildren();
   board.forEach((cell, index) => {
     const button = document.createElement("button");
-    button.className = "cell";
+    button.className = `cell${winningCells.has(index) ? " winning" : ""}`;
     button.textContent = cell;
-    button.setAttribute("aria-label", `格子 ${index + 1} ${cell || "空"}`);
-    button.disabled = busy || Boolean(cell) || getGameStatus(board).finished;
+    button.setAttribute("aria-label", `第 ${Math.floor(index / 15) + 1} 行第 ${(index % 15) + 1} 列 ${cell || "空"}`);
+    button.disabled = busy || Boolean(cell) || game.finished;
     button.addEventListener("click", () => humanMove(index));
     boardElement.append(button);
   });
 
-  const game = getGameStatus(board);
   if (game.finished) {
-    statusElement.textContent = game.winner ? `${game.winner} 获胜` : "平局";
+    statusElement.textContent = game.winner ? `${game.winner} 获胜` : "和棋";
   } else if (busy) {
-    statusElement.textContent = "DeepSeek 正在思考…";
+    statusElement.textContent = "DeepSeek V4.1 Flash 正在思考…";
   } else {
     statusElement.textContent = "轮到你下棋，你是 X";
   }
-}
-
-function finishIfNeeded() {
-  const game = getGameStatus(board);
-  if (!game.finished) return false;
-  render();
-  return true;
 }
 
 async function humanMove(index) {
@@ -52,14 +46,15 @@ async function humanMove(index) {
   board = applyMove(board, index, "X");
   addLog(`你选择了 ${formatMove(index)}`);
   render();
-  if (finishIfNeeded()) return;
+  if (getGameStatus(board).finished) return;
 
   busy = true;
   render();
   try {
-    const aiMove = await agent.chooseMove(board);
-    board = applyMove(board, aiMove, "O");
-    addLog(`DeepSeek 选择了 ${formatMove(aiMove)}`);
+    const aiDecision = await agent.chooseMove(board);
+    board = applyMove(board, aiDecision.index, "O");
+    const reason = aiDecision.reason ? `（${aiDecision.reason}）` : "";
+    addLog(`DeepSeek 选择了 ${formatMove(aiDecision.index)}${reason}`);
   } catch (error) {
     addLog(`DeepSeek 代理不可用：${error.message}`);
   } finally {
@@ -83,13 +78,13 @@ function reset() {
   board = createBoard();
   busy = false;
   agent = createDeepSeekAgent({
-    endpoint: globalThis.TICTACTOE_AGENT_ENDPOINT || "/api/chat",
+    endpoint: globalThis.GOMOKU_AGENT_ENDPOINT || "/api/agent/move",
   });
   messageLogElement.replaceChildren();
-  addLog("新游戏开始");
+  addLog("新五子棋游戏开始");
   render();
 }
 
 resetButton.addEventListener("click", reset);
-addLog("新游戏开始");
+addLog("新五子棋游戏开始");
 render();

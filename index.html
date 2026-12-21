@@ -3,24 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>井字棋 AI Agent</title>
+    <title>五子棋 AI Agent</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <main class="page">
       <section class="card">
-        <h1>井字棋 AI Agent</h1>
-        <p class="intro">X 由你控制，O 由 DeepSeek 控制。每次落子都来自 DeepSeek 的结构化工具调用。</p>
+        <h1>五子棋 AI Agent</h1>
+        <p class="intro">15×15 棋盘，X 由你控制，O 由 DeepSeek V4.1 Flash 控制。模型直接分析棋盘并返回 JSON 落子坐标。</p>
+
+        <button id="reset" type="button">重新开始</button>
 
         <p id="status" class="status" aria-live="polite"></p>
-        <div id="board" class="board" aria-label="井字棋棋盘"></div>
+        <div id="board" class="board" aria-label="五子棋棋盘"></div>
 
         <h2>消息日志</h2>
         <ol id="message-log" class="message-log"></ol>
 
         <details>
           <summary>Agent 在做什么</summary>
-          <p>页面把当前棋盘和 choose_move 工具定义发送给 DeepSeek。DeepSeek 返回结构化坐标，程序只负责验证位置是否合法。</p>
+          <p>前端把棋盘和消息历史发送给本地服务端。服务端调用 DeepSeek V4 Pro 的思考模式，要求它返回一个 JSON 坐标。服务端只检查坐标是否在棋盘内且为空，不提供本地落子算法。</p>
         </details>
       </section>
     </main>

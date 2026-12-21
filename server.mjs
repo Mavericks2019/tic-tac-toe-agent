@@ -4,8 +4,26 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  BOARD_CELLS,
+  BOARD_SIZE,
+  getAvailableMoves,
+  getGameStatus,
+} from "./src/game.js";
+import { DeepSeekAgent } from "./server/deepseek-agent.mjs";
+
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const ALLOWED_TOOL_NAMES = new Set(["choose_move"]);
+const DEFAULT_MODEL = "deepseek-v4-pro";
+const DEFAULT_THINKING = "disabled";
+const DEFAULT_REASONING_EFFORT = "none";
+const PUBLIC_FILES = new Set([
+  "/",
+  "/index.html",
+  "/styles.css",
+  "/src/app.js",
+  "/src/agent.js",
+  "/src/game.js",
+]);
 
 function loadDotEnv() {
   const envPath = path.join(ROOT, ".env");
@@ -31,7 +49,6 @@ const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
 };
 
 function sendJson(res, statusCode, data) {
@@ -49,7 +66,7 @@ function readJson(req) {
     req.setEncoding("utf8");
     req.on("data", (chunk) => {
       body += chunk;
-      if (body.length > 1_000_000) {
+      if (body.length > 2_000_000) {
         reject(new Error("Request body is too large"));
         req.destroy();
       }
@@ -71,61 +88,67 @@ function sanitizeMessages(messages) {
   }
   return messages.map((message) => {
     if (!message || typeof message !== "object") throw new Error("Invalid message");
-    const allowed = {};
-    for (const key of ["role", "content", "tool_calls", "tool_call_id", "name", "reasoning_content"]) {
-      if (message[key] !== undefined) allowed[key] = message[key];
+    if (!["system", "user", "assistant"].includes(message.role)) {
+      throw new Error(`Unsupported message role: ${message.role}`);
     }
-    if (!["system", "user", "assistant", "tool"].includes(allowed.role)) {
-      throw new Error(`Unsupported message role: ${allowed.role}`);
+    if (typeof message.content !== "string") {
+      throw new Error("Each message must contain string content");
     }
-    return allowed;
+    return { role: message.role, content: message.content };
   });
 }
 
-function sanitizeToolChoice(toolChoice) {
-  const name = toolChoice?.type === "function" ? toolChoice.function?.name : "choose_move";
-  if (!ALLOWED_TOOL_NAMES.has(name)) throw new Error(`Unsupported tool choice: ${name}`);
-  return { type: "function", function: { name } };
+function validateBoard(board) {
+  if (!Array.isArray(board) || board.length !== BOARD_CELLS) {
+    throw new Error(`board must contain ${BOARD_CELLS} cells`);
+  }
+  if (board.some((cell) => !["", "X", "O"].includes(cell))) {
+    throw new Error("board contains an invalid cell");
+  }
 }
 
-async function callDeepSeek(body) {
-  const apiKey = process.env.DEEPSEEK_API_KEY;
-  if (!apiKey || apiKey === "replace-with-your-key") {
-    throw new Error("DEEPSEEK_API_KEY is missing in the local server environment");
-  }
+function createConfiguredAgent() {
+  const thinking = process.env.DEEPSEEK_THINKING || DEFAULT_THINKING;
+  const reasoningEffort = process.env.DEEPSEEK_REASONING_EFFORT || DEFAULT_REASONING_EFFORT;
+  return new DeepSeekAgent({
+    name: "DeepSeek",
+    symbol: "O",
+    model: process.env.DEEPSEEK_MODEL || DEFAULT_MODEL,
+    apiKey: process.env.DEEPSEEK_API_KEY,
+    thinking,
+    reasoningEffort,
+    maxTokens: Number(
+      process.env.DEEPSEEK_MAX_TOKENS || (thinking === "enabled" ? 120000 : 1200),
+    ),
+    timeoutMs: Number(process.env.DEEPSEEK_TIMEOUT_MS || 180000),
+  });
+}
 
-  const requestBody = {
-    model: process.env.DEEPSEEK_MODEL || "deepseek-chat",
-    messages: sanitizeMessages(body.messages),
-    tools: Array.isArray(body.tools) ? body.tools : [],
-    tool_choice: sanitizeToolChoice(body.tool_choice),
-    temperature: 0.2,
-    thinking: { type: "disabled" },
+async function runAgentMove(body) {
+  const board = body.board;
+  validateBoard(board);
+  const status = getGameStatus(board);
+  if (status.finished) throw new Error("The game is already finished");
+  if (getAvailableMoves(board).length === 0) throw new Error("There are no legal moves");
+
+  const agent = createConfiguredAgent();
+  agent.messages = sanitizeMessages(body.messages);
+  const result = await agent.chooseMove(board, { appendUser: false });
+  return {
+    move: result.move,
+    model: result.model,
+    messages: result.messages,
+    trace: result.trace,
   };
-
-  const response = await fetch("https://api.deepseek.com/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify(requestBody),
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    const message = data?.error?.message || `DeepSeek returned HTTP ${response.status}`;
-    throw new Error(message);
-  }
-  return data;
 }
 
 async function serveStatic(req, res, pathname) {
-  const requested = pathname === "/" ? "/index.html" : pathname;
-  const filePath = path.resolve(ROOT, `.${requested}`);
-  if (!filePath.startsWith(ROOT + path.sep)) {
-    sendJson(res, 403, { error: "Forbidden" });
+  if (!PUBLIC_FILES.has(pathname)) {
+    sendJson(res, 404, { error: "Not found" });
     return;
   }
+  const requested = pathname === "/" ? "/index.html" : pathname;
+  const filePath = path.resolve(ROOT, `.${requested}`);
   try {
     const fileStat = await stat(filePath);
     if (!fileStat.isFile()) throw new Error("Not a file");
@@ -140,26 +163,20 @@ async function serveStatic(req, res, pathname) {
 await loadDotEnv();
 const port = Number(process.env.PORT || 3000);
 const server = http.createServer(async (req, res) => {
-  const origin = process.env.ALLOWED_ORIGIN || "*";
-  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Access-Control-Allow-Origin", process.env.ALLOWED_ORIGIN || "*");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-
   const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+
   if (req.method === "OPTIONS") {
     res.writeHead(204);
     res.end();
     return;
   }
 
-  if (url.pathname === "/api/chat" && req.method === "POST") {
+  if (url.pathname === "/api/agent/move" && req.method === "POST") {
     try {
-      const body = await readJson(req);
-      const data = await callDeepSeek(body);
-      sendJson(res, 200, {
-        message: data.choices?.[0]?.message,
-        usage: data.usage,
-      });
+      sendJson(res, 200, await runAgentMove(await readJson(req)));
     } catch (error) {
       sendJson(res, 500, { error: error.message });
     }
@@ -167,7 +184,14 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === "/api/health" && req.method === "GET") {
-    sendJson(res, 200, { ok: true, hasKey: Boolean(process.env.DEEPSEEK_API_KEY) });
+    sendJson(res, 200, {
+      ok: true,
+      hasKey: Boolean(process.env.DEEPSEEK_API_KEY),
+      model: process.env.DEEPSEEK_MODEL || DEFAULT_MODEL,
+      thinking: process.env.DEEPSEEK_THINKING || DEFAULT_THINKING,
+      reasoningEffort: process.env.DEEPSEEK_REASONING_EFFORT || DEFAULT_REASONING_EFFORT,
+      boardSize: BOARD_SIZE,
+    });
     return;
   }
 
@@ -180,5 +204,8 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(port, "127.0.0.1", () => {
-  console.log(`Tic-Tac-Toe Agent running at http://localhost:${port}`);
+  console.log(`Gomoku Agent running at http://localhost:${port}`);
+  console.log(`DeepSeek model: ${process.env.DEEPSEEK_MODEL || DEFAULT_MODEL}`);
+  console.log(`Thinking mode: ${process.env.DEEPSEEK_THINKING || DEFAULT_THINKING}`);
+  console.log(`Reasoning effort: ${process.env.DEEPSEEK_REASONING_EFFORT || DEFAULT_REASONING_EFFORT}`);
 });
